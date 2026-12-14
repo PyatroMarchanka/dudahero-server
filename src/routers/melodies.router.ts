@@ -3,6 +3,7 @@ import { jwtAuth } from "../middleware/jwtAuth";
 import { MAX_MELODIES_PER_USER, userMelodiesApi } from "../mongo/api/userMelodies";
 import { validateMelody } from "../utils/melodyValidation";
 import { logger } from "../utils/logger";
+import { alertMelodySubmitted } from "../utils/reviewAlerts";
 
 export const melodiesRouter = express.Router();
 
@@ -101,6 +102,8 @@ melodiesRouter.post("/:id/submit", async (req, res) => {
       return res.status(400).send({ error: "This melody can't be sent for review" });
     }
     res.status(200).send(melody);
+    // After the answer, and without waiting: a Telegram problem never fails the submit
+    void alertMelodySubmitted(req.cookies.userId, melody);
   } catch (error) {
     logger.info("Error submitting melody:", error);
     res.status(400).send({ error: "Could not send the melody for review" });

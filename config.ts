@@ -16,7 +16,10 @@ export const ENV = {
   SESSION_SECRET: process.env.SESSION_SECRET,
   FRONTEND_URL: process.env.FRONTEND_URL!,
   IS_DEV: process.env.IS_DEV,
-  REDIS_URL: process.env.REDIS_URL || "redis://localhost:6379"
+  REDIS_URL: process.env.REDIS_URL || "redis://localhost:6379",
+  // Telegram alerts to the owner (e.g. a melody sent for review). Both optional.
+  TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+  TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
 };
 
 const splitList = (value?: string) =>
