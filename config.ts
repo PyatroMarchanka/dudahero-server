@@ -20,6 +20,17 @@ export const ENV = {
   // Telegram alerts to the owner (e.g. a melody sent for review). Both optional.
   TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
   TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
+  // Replies from Telegram to visitors' questions. The webhook is registered at start when both are set:
+  // BACKEND_PUBLIC_URL is this server's public https address, TELEGRAM_WEBHOOK_SECRET any random string (A-Z a-z 0-9 _ -).
+  TELEGRAM_WEBHOOK_SECRET: process.env.TELEGRAM_WEBHOOK_SECRET,
+  BACKEND_PUBLIC_URL: process.env.BACKEND_PUBLIC_URL,
+  // Outgoing mail (answers to questions). With Gmail: smtp.gmail.com, 465, the address and an app password.
+  SMTP_HOST: process.env.SMTP_HOST,
+  SMTP_PORT: process.env.SMTP_PORT,
+  SMTP_USER: process.env.SMTP_USER,
+  SMTP_PASS: process.env.SMTP_PASS,
+  // The From address of those mails, e.g. "Duda Hero <dudahero.org@gmail.com>". Defaults to SMTP_USER.
+  MAIL_FROM: process.env.MAIL_FROM,
 };
 
 const splitList = (value?: string) =>

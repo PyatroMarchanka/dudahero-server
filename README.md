@@ -29,6 +29,7 @@ docker compose up --build
 **Environment**
 - **File:** The project reads environment variables from [.env](.env). Key variables include `BACKEND_HOST`, `BACKEND_PORT`, and `MONGO_DB_URL`.
 - **Telegram alerts (optional):** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. When both are set, the owner gets a Telegram message each time a user sends a melody for review. In production they come from the GitHub secrets of the same names (see the deploy workflow).
+- **Questions from the site (optional):** `POST /v1/questions` takes the "Ask a question" form (message, optional name and email) and posts it to the same Telegram chat. Replying to that Telegram message emails the reply to the visitor. This needs `TELEGRAM_WEBHOOK_SECRET` (any random string of A-Z, a-z, 0-9, `_`, `-`) and `BACKEND_PUBLIC_URL` (this server's public https address); the server registers the webhook with Telegram at start. Mail goes out over SMTP: `SMTP_HOST`, `SMTP_PORT` (465 by default), `SMTP_USER`, `SMTP_PASS`, and optionally `MAIL_FROM`. For Gmail use `smtp.gmail.com`, port 465, and an app password.
 
 **Access & Logs**
 - **Backend URL:** Based on your `.env` (example: `http://127.0.0.1:4000`).
