@@ -17,6 +17,25 @@ export interface IMelodyRoll {
 
 export type MelodyFormat = "abc" | "roll";
 
+// What the owner tells about their melody, plain text. An admin checks it and
+// it goes into the catalog song on approval.
+export interface IMelodyLink {
+  type: "Audio" | "Video" | "Other";
+  name: string;
+  // http or https only
+  url: string;
+}
+
+export interface IMelodyInfo {
+  about?: string;
+  lyrics?: string;
+  // A SongTypes value the owner suggests
+  type?: string;
+  // Who wrote the notes down, if not the owner
+  transcribedBy?: string;
+  links?: IMelodyLink[];
+}
+
 // draft: only the owner works on it. pending: sent for review. approved: an
 // admin added it to the song catalog. rejected: an admin sent it back.
 export type ReviewStatus = "draft" | "pending" | "approved" | "rejected";
@@ -32,6 +51,8 @@ export interface IUserMelody {
   abc?: string;
   // Source of truth for "roll" melodies: the frontend builds the MIDI from the notes
   roll?: IMelodyRoll;
+  // Description, lyrics and links written by the owner
+  info?: IMelodyInfo;
   // Records saved before reviews existed have no status: they are "draft"
   reviewStatus?: ReviewStatus;
   // Last time the owner sent it for review

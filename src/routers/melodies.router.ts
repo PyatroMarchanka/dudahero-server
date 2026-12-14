@@ -2,6 +2,7 @@ import express from "express";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { MAX_MELODIES_PER_USER, userMelodiesApi } from "../mongo/api/userMelodies";
 import { validateMelody } from "../utils/melodyValidation";
+import { validateMelodyInfo } from "../utils/melodyInfoValidation";
 import { logger } from "../utils/logger";
 import { alertMelodySubmitted } from "../utils/reviewAlerts";
 
@@ -50,13 +51,17 @@ melodiesRouter.post("/", async (req, res) => {
   if (typeof melody === "string") {
     return res.status(400).send({ error: melody });
   }
+  const info = validateMelodyInfo(req.body.info);
+  if (typeof info === "string") {
+    return res.status(400).send({ error: info });
+  }
 
   try {
     const ownerId = req.cookies.userId;
     if ((await userMelodiesApi.countUserMelodies(ownerId)) >= MAX_MELODIES_PER_USER) {
       return res.status(400).send({ error: `You can keep up to ${MAX_MELODIES_PER_USER} melodies` });
     }
-    const saved = await userMelodiesApi.addMelody(ownerId, melody);
+    const saved = await userMelodiesApi.addMelody(ownerId, melody, info);
     res.status(201).send(saved);
   } catch (error) {
     logger.info("Error saving melody:", error);
@@ -85,6 +90,32 @@ melodiesRouter.put("/:id", async (req, res) => {
   } catch (error) {
     logger.info("Error updating melody:", error);
     res.status(400).send({ error: "Could not update melody" });
+  }
+});
+
+// Owner changes the description, lyrics and links of their melody. Only their
+// own: the update filters by ownerId. An approved melody goes back to draft.
+melodiesRouter.put("/:id/info", async (req, res) => {
+  try {
+    jwtAuth(req);
+  } catch (error) {
+    return res.status(403).send({ error: "Login required" });
+  }
+
+  const info = validateMelodyInfo(req.body);
+  if (typeof info === "string") {
+    return res.status(400).send({ error: info });
+  }
+
+  try {
+    const saved = await userMelodiesApi.updateMelodyInfo(req.cookies.userId, req.params.id, info);
+    if (!saved) {
+      return res.status(404).send({ error: "Melody not found" });
+    }
+    res.status(200).send(saved);
+  } catch (error) {
+    logger.info("Error updating melody details:", error);
+    res.status(400).send({ error: "Could not save the melody details" });
   }
 });
 

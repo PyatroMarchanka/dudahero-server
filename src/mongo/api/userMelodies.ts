@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import setupMongooseConnection from "../connect";
 import { UserMelodyModel } from "../schemas/userMelody";
 import { UserModel } from "../schemas/user";
-import { IMelodyRoll, MelodyFormat, ReviewStatus } from "../../interfaces/userMelody";
+import { IMelodyInfo, IMelodyRoll, MelodyFormat, ReviewStatus } from "../../interfaces/userMelody";
 
 // Melodies a single user may keep, so one account can't fill the database
 export const MAX_MELODIES_PER_USER = 100;
@@ -21,9 +21,10 @@ const toPublicMelody = (melody: any) => ({
   updatedAt: melody.updatedAt,
 });
 
-// What the owner sees in their own list: also the review outcome
+// What the owner sees in their own list: also the description and the review outcome
 const toOwnerMelody = (melody: any) => ({
   ...toPublicMelody(melody),
+  info: melody.info || {},
   submittedAt: melody.submittedAt,
   reviewedAt: melody.reviewedAt,
   reviewComment: melody.reviewComment,
@@ -90,11 +91,15 @@ const toFields = (content: MelodyContent): { title: string; format: MelodyFormat
 // Field of the other format, removed on update so a melody never holds both
 const otherFormatField = (content: MelodyContent) => (content.format === "roll" ? "abc" : "roll");
 
-const addMelody = async (ownerId: string, content: MelodyContent) => {
+// An empty description is removed rather than stored
+const hasInfo = (info?: IMelodyInfo): info is IMelodyInfo => !!info && Object.keys(info).length > 0;
+
+const addMelody = async (ownerId: string, content: MelodyContent, info?: IMelodyInfo) => {
   await setupMongooseConnection();
   const melody = await UserMelodyModel.create({
     ownerId,
     ...toFields(content),
+    ...(hasInfo(info) && { info }),
     reviewStatus: "draft",
     lastEditedBy: ownerId,
   });
@@ -123,6 +128,33 @@ const updateMelody = async (ownerId: string, id: string, content: MelodyContent)
         reviewStatus: status === "approved" || status === "rejected" ? "draft" : status,
       },
       $unset: { [otherFormatField(content)]: 1 },
+    },
+    { new: true }
+  );
+  return melody ? toOwnerMelody(melody) : null;
+};
+
+// Owner changes the description of their melody. The same status rule as for
+// the notes: an approved or rejected melody goes back to draft.
+const updateMelodyInfo = async (ownerId: string, id: string, info: IMelodyInfo) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return null;
+  }
+  await setupMongooseConnection();
+  const existing = await UserMelodyModel.findOne({ _id: new mongoose.Types.ObjectId(id), ownerId });
+  if (!existing) {
+    return null;
+  }
+  const status = statusOf(existing);
+  const melody = await UserMelodyModel.findOneAndUpdate(
+    { _id: existing._id, ownerId },
+    {
+      $set: {
+        ...(hasInfo(info) && { info }),
+        lastEditedBy: ownerId,
+        reviewStatus: status === "approved" || status === "rejected" ? "draft" : status,
+      },
+      ...(!hasInfo(info) && { $unset: { info: 1 } }),
     },
     { new: true }
   );
@@ -226,6 +258,24 @@ const adminUpdateMelody = async (adminId: string, id: string, content: MelodyCon
   return melody ? toAdminMelody(melody, await loadUsers(usersOf(melody))) : null;
 };
 
+// Admin edits the description of any melody; its review status doesn't change
+// markEdited false: approval writing back what was reviewed, not an edit of its own
+const adminUpdateMelodyInfo = async (adminId: string, id: string, info: IMelodyInfo, markEdited = true) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return null;
+  }
+  await setupMongooseConnection();
+  const melody = await UserMelodyModel.findByIdAndUpdate(
+    id,
+    {
+      $set: { ...(hasInfo(info) && { info }), ...(markEdited && { lastEditedBy: adminId }) },
+      ...(!hasInfo(info) && { $unset: { info: 1 } }),
+    },
+    { new: true }
+  );
+  return melody ? toAdminMelody(melody, await loadUsers(usersOf(melody))) : null;
+};
+
 const setReview = async (
   id: string,
   review: { status: "approved" | "rejected"; adminId: string; comment?: string;
@@ -276,6 +326,7 @@ export const userMelodiesApi = {
   countUserMelodies,
   addMelody,
   updateMelody,
+  updateMelodyInfo,
   removeMelody,
   submitMelody,
   withdrawMelody,
@@ -284,5 +335,6 @@ export const userMelodiesApi = {
   getRawMelody,
   getAdminMelody,
   adminUpdateMelody,
+  adminUpdateMelodyInfo,
   setReview,
 };

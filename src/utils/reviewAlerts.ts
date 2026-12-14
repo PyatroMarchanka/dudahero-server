@@ -28,6 +28,20 @@ const melodyDetails = (melody: any): string[] => {
   );
 };
 
+const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+// What the owner wrote about the melody, in short
+const infoDetails = (info: any): string[] => {
+  if (!info) return [];
+  const lines: string[] = [];
+  if (info.type) lines.push(`Type: ${info.type}`);
+  if (info.transcribedBy) lines.push(`Transcribed by: ${info.transcribedBy}`);
+  if (info.about) lines.push(`About: ${shorten(String(info.about).replace(/\s+/g, " "), 300)}`);
+  if (info.lyrics) lines.push(`Lyrics: ${String(info.lyrics).split("\n").length} lines`);
+  (info.links || []).slice(0, 5).forEach((link: any) => lines.push(`Link: ${link.name} ${link.url}`));
+  return lines;
+};
+
 // Tells the owner in Telegram that a melody was sent for review.
 // Never throws, so the submit request isn't held up or failed by it.
 export const alertMelodySubmitted = async (ownerId: string, melody: any) => {
@@ -43,6 +57,7 @@ export const alertMelodySubmitted = async (ownerId: string, melody: any) => {
       `<b>Melody:</b> ${escapeHtml(melody.title || "Untitled")}`,
       `<b>From:</b> ${escapeHtml(who)}`,
       ...melodyDetails(melody).map(escapeHtml),
+      ...infoDetails(melody.info).map(escapeHtml),
       pendingCount !== undefined ? `Waiting for review: ${pendingCount}` : "",
     ].filter((line, i) => line !== "" || i === 1);
     if (MAIN_FRONTEND_URL) {

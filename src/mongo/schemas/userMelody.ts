@@ -9,6 +9,8 @@ const userMelodySchema = new Schema<IUserMelody>(
     abc: { type: String },
     // Validated in the router before saving
     roll: { type: Schema.Types.Mixed },
+    // Checked and cleaned by validateMelodyInfo before saving
+    info: { type: Schema.Types.Mixed },
     reviewStatus: { type: String, enum: ["draft", "pending", "approved", "rejected"], default: "draft" },
     submittedAt: { type: Date },
     reviewedBy: { type: String },
