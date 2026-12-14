@@ -8,6 +8,8 @@ import { REVIEW_STATUSES, ReviewStatus } from "../interfaces/userMelody";
 import { validateMelody, validateRoll } from "../utils/melodyValidation";
 import { cacheInvalidate } from "../utils/cache";
 import { validateVersionInfo } from "../utils/versionValidation";
+import { MAX_LYRICS_LENGTH, validateLinks, validateMelodyInfo } from "../utils/melodyInfoValidation";
+import { IMelodyInfo, IMelodyLink } from "../interfaces/userMelody";
 import { logger } from "../utils/logger";
 
 // Review of the melodies users send in. Every route is for admins only.
@@ -59,11 +61,14 @@ interface CatalogFields {
   originalTempo: number;
   labels: string[];
   about?: string;
+  lyrycs?: string;
   transcribedBy?: string;
+  // Absent when an older admin page sent no links: the song keeps its own
+  links?: IMelodyLink[];
 }
 
 const validateCatalogFields = (body: any): CatalogFields | string => {
-  const { name, type, bagpipesToPlay, timeSignature, originalTempo, labels, about, transcribedBy } = body || {};
+  const { name, type, bagpipesToPlay, timeSignature, originalTempo, labels, about, lyrycs, transcribedBy } = body || {};
   if (!isShortString(name)) return "A song name is required";
   if (!Object.values(SongTypes).includes(type)) return "Choose a song type";
   if (
@@ -89,9 +94,12 @@ const validateCatalogFields = (body: any): CatalogFields | string => {
   ) {
     return "Invalid labels";
   }
-  if (!optionalText(about) || !optionalText(transcribedBy, 200)) {
+  if (!optionalText(about) || !optionalText(transcribedBy, 200) || !optionalText(lyrycs, MAX_LYRICS_LENGTH)) {
     return "Text is too long";
   }
+  // The same check as the owner's links: the admin may have kept them as they came
+  const links = validateLinks(body.links);
+  if (typeof links === "string") return links;
   return {
     name: name.trim(),
     type,
@@ -100,8 +108,29 @@ const validateCatalogFields = (body: any): CatalogFields | string => {
     originalTempo,
     labels: labelList,
     ...(about && { about }),
+    ...(lyrycs && typeof lyrycs === "string" && lyrycs.trim() && { lyrycs }),
     ...(transcribedBy && { transcribedBy: transcribedBy.trim() }),
+    ...(body.links !== undefined && { links }),
   };
+};
+
+// The reviewed description goes back to the melody, so a later review starts
+// from it. Fields the request didn't carry (an older admin page) stay as they were.
+const reviewedInfo = (melody: any, fields: Partial<CatalogFields>, sent: any, versionOnly: boolean): IMelodyInfo => {
+  const info: IMelodyInfo = { ...(melody.info || {}) };
+  const put = <K extends keyof IMelodyInfo>(key: K, value: IMelodyInfo[K] | undefined) => {
+    if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) delete info[key];
+    else info[key] = value;
+  };
+  if (!versionOnly) {
+    put("about", fields.about?.trim());
+    put("type", fields.type);
+    if (sent?.lyrycs !== undefined) put("lyrics", fields.lyrycs?.trim());
+  }
+  if (sent?.transcribedBy !== undefined) put("transcribedBy", fields.transcribedBy?.trim());
+  if (sent?.links !== undefined) put("links", fields.links);
+  const clean = validateMelodyInfo(info);
+  return typeof clean === "string" ? melody.info || {} : clean;
 };
 
 // Catalog ids look like "<type>_<Name-With-Dashes>"; the melody id's tail keeps them unique
@@ -153,6 +182,11 @@ const approveAsVersion = async (req: Request, res: Response) => {
   if (!optionalText(transcribedBy, 200)) {
     return res.status(400).send({ error: "Text is too long" });
   }
+  // Absent: an older admin page, the version keeps its links
+  const links = req.body?.links === undefined ? undefined : validateLinks(req.body.links);
+  if (typeof links === "string") {
+    return res.status(400).send({ error: links });
+  }
   const comment = readComment(req.body);
   if (comment === false) {
     return res.status(400).send({ error: `Comment is too long (max ${MAX_COMMENT_LENGTH} characters)` });
@@ -198,7 +232,7 @@ const approveAsVersion = async (req: Request, res: Response) => {
       timeSignature,
       originalTempo,
       ...(typeof transcribedBy === "string" && transcribedBy.trim() && { transcribedBy: transcribedBy.trim() }),
-      links: previous?.links || [],
+      links: links ?? (previous?.links || []),
       createdAt: previous?.createdAt || now,
       updatedAt: now,
     };
@@ -231,6 +265,18 @@ const approveAsVersion = async (req: Request, res: Response) => {
       );
     }
     await invalidateSongCaches(songId);
+
+    await userMelodiesApi.adminUpdateMelodyInfo(
+      getAuthUserId(req),
+      melodyId,
+      reviewedInfo(
+        melody,
+        { links, transcribedBy: typeof transcribedBy === "string" ? transcribedBy : undefined },
+        req.body,
+        true
+      ),
+      false
+    );
 
     const reviewed = await userMelodiesApi.setReview(melodyId, {
       status: "approved",
@@ -327,6 +373,28 @@ adminMelodiesRouter.put("/:id", async (req, res) => {
   }
 });
 
+// Admin corrects the description, lyrics and links the owner wrote. The review
+// status doesn't change, and the catalog song only changes on approval.
+adminMelodiesRouter.put("/:id/info", async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+
+  const info = validateMelodyInfo(req.body);
+  if (typeof info === "string") {
+    return res.status(400).send({ error: info });
+  }
+
+  try {
+    const melody = await userMelodiesApi.adminUpdateMelodyInfo(getAuthUserId(req), req.params.id, info);
+    if (!melody) {
+      return res.status(404).send({ error: "Melody not found" });
+    }
+    res.status(200).send(melody);
+  } catch (error) {
+    logger.info("Error updating melody details as admin:", error);
+    res.status(500).send({ error: `Could not save the details. ${reasonOf(error)}` });
+  }
+});
+
 // Approve: copy the melody into the song catalog (or refresh the copy made by an earlier approval)
 adminMelodiesRouter.post("/:id/approve", async (req, res) => {
   if (!(await requireAdmin(req, res))) return;
@@ -384,11 +452,13 @@ adminMelodiesRouter.post("/:id/approve", async (req, res) => {
         source: "melody",
         sourceMelodyId: melodyId,
         melody: copy,
-        links: [],
+        links: fields.links ?? [],
         stats: { views: 0 },
       });
     }
     await invalidateSongCaches(song._id.toString());
+
+    await userMelodiesApi.adminUpdateMelodyInfo(getAuthUserId(req), melodyId, reviewedInfo(melody, fields, req.body, false), false);
 
     const reviewed = await userMelodiesApi.setReview(melodyId, {
       status: "approved",
