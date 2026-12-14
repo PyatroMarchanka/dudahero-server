@@ -28,6 +28,7 @@ docker compose up --build
 
 **Environment**
 - **File:** The project reads environment variables from [.env](.env). Key variables include `BACKEND_HOST`, `BACKEND_PORT`, and `MONGO_DB_URL`.
+- **Telegram alerts (optional):** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. When both are set, the owner gets a Telegram message each time a user sends a melody for review. In production they come from the GitHub secrets of the same names (see the deploy workflow).
 
 **Access & Logs**
 - **Backend URL:** Based on your `.env` (example: `http://127.0.0.1:4000`).

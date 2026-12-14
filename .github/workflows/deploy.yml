@@ -38,5 +38,7 @@ jobs:
             echo "FRONTEND_URL=${{ secrets.FRONTEND_URL }}" >> .env
             echo "BACKEND_PORT=${{ secrets.BACKEND_PORT }}" >> .env
             echo "BACKEND_HOST=${{ secrets.BACKEND_HOST }}" >> .env
+            echo "TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}" >> .env
+            echo "TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}" >> .env
             docker-compose build --no-cache
             docker-compose up -d
