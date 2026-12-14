@@ -20,6 +20,8 @@ import { favoritesRouter } from "./src/routers/favorites.router";
 import { updatesRouter } from "./src/routers/updates.router";
 import { melodiesRouter } from "./src/routers/melodies.router";
 import { adminMelodiesRouter } from "./src/routers/adminMelodies.router";
+import { questionsRouter } from "./src/routers/questions.router";
+import { registerTelegramWebhook } from "./src/utils/telegram";
 import { appUpdatesApi } from "./src/mongo/api/appUpdates";
 import { songInfoApi } from "./src/mongo/api/songInfo";
 import { logRoutes } from "./src/utils/logRoutes";
@@ -38,6 +40,8 @@ appUpdatesApi.seedUpdates().catch((error) => {
 songInfoApi.seedSongInfo().catch((error) => {
   logger.warn("Seeding song info failed:", error);
 });
+
+registerTelegramWebhook();
 
 const app = express();
 const port = parseInt(process.env.BACKEND_PORT || "3000", 10);
@@ -136,6 +140,7 @@ app.use("/v1/categories", categoriesRouter);
 app.use("/v1/favorites", favoritesRouter);
 app.use("/v1/updates", updatesRouter);
 app.use("/v1/melodies", melodiesRouter);
+app.use("/v1/questions", questionsRouter);
 
 app.get("/v1/profile", async (req, res) => {
   try {
