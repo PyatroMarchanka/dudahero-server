@@ -117,8 +117,9 @@ const quote = (text: string) =>
 const secretMatches = (given: unknown) => {
   const expected = ENV.TELEGRAM_WEBHOOK_SECRET;
   if (!expected || typeof given !== "string") return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
+  // Uint8Array, not Buffer: the Docker build's TypeScript rejects Buffer here
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
