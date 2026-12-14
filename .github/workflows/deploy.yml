@@ -22,6 +22,11 @@ jobs:
           script: |
             cd /dudahero/dudahero-server
             docker-compose down
+            # Each deploy builds a fresh image; drop the old ones and the build cache so the disk doesn't fill up.
+            # Volumes (Redis data) are kept.
+            docker image prune -af
+            docker builder prune -af
+            df -h /
             rm -vrf .env
             git stash
             git pull origin main
