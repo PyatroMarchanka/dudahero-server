@@ -26,6 +26,8 @@ const versionSchema = new Schema({
   originalTempo: { type: Number, required: true },
   transcribedBy: { type: String, required: false },
   links: { type: [linkSchema], required: false },
+  // The bagpipes this version is for; absent on old versions (= the song's mainBagpipes)
+  bagpipesToPlay: { type: [String], required: false, default: undefined },
   createdAt: { type: Date, required: true, default: Date.now },
   updatedAt: { type: Date, required: true, default: Date.now },
 });
@@ -36,7 +38,12 @@ const songSchema: Schema = new Schema<ISong>({
   originalTempo: { type: Number, required: true },
   name: { type: String, required: false },
   pathName: { type: String, required: true },
+  // Every bagpipe that has a version, kept by the server (utils/songBagpipes)
   bagpipesToPlay: { type: [String], required: true },
+  // The bagpipes of the song's own notes; absent on old songs (= bagpipesToPlay)
+  mainBagpipes: { type: [String], required: false, default: undefined },
+  // bagpipe -> "main" or a version id: the one basic version on each bagpipe
+  basicVersions: { type: Schema.Types.Mixed, required: false },
   type: { type: String, required: true },
   links: { type: [linkSchema], required: false },
   about: { type: String, required: false },

@@ -6,8 +6,9 @@ import { cacheInvalidate } from "../utils/cache";
 import { appUpdatesApi } from "../mongo/api/appUpdates";
 import { UserMelodyModel } from "../mongo/schemas/userMelody";
 import { validateSongMelody } from "../utils/melodyValidation";
-import { validateVersion, validateVersionInfo } from "../utils/versionValidation";
-import { VERSION_MUSIC_FIELDS } from "../interfaces/song";
+import { validateBagpipeList, validateVersion, validateVersionInfo } from "../utils/versionValidation";
+import { MAIN_VERSION, VERSION_MUSIC_FIELDS } from "../interfaces/song";
+import { resolveBagpipes, saveSongBagpipes, validateBagpipesInput } from "../utils/songBagpipes";
 
 // The song list and the top lists are cached; clear them after a change
 const invalidateSongLists = async () => {
@@ -75,8 +76,9 @@ adminRouter.post("/song/:id/versions", async (req, res) => {
       },
       { new: true, runValidators: true }
     );
+    const saved = (await saveSongBagpipes(song._id)) || updated;
     await afterSongChange(String(song._id));
-    res.status(201).send(updated);
+    res.status(201).send(saved);
   } catch (error) {
     console.log(error);
     res.status(400).send({ error: (error as Error).message || "Could not add the version" });
@@ -111,6 +113,10 @@ adminRouter.put("/song/:id/versions/:versionId", async (req, res) => {
             pathName: version.pathName || `melody/${song._id}/${existing._id}`,
             // An edit keeps where the version came from unless the request says otherwise
             sourceMelodyId: version.sourceMelodyId ?? existing.sourceMelodyId,
+            // and the bagpipes it is for
+            ...((version.bagpipesToPlay ?? existing.bagpipesToPlay) && {
+              bagpipesToPlay: version.bagpipesToPlay ?? existing.bagpipesToPlay,
+            }),
             createdAt: existing.createdAt || now,
             // The frontend keeps notes under a URL with this date, so every edit moves it
             updatedAt: now,
@@ -120,8 +126,9 @@ adminRouter.put("/song/:id/versions/:versionId", async (req, res) => {
       },
       { new: true, runValidators: true }
     );
+    const saved = (await saveSongBagpipes(song._id)) || updated;
     await afterSongChange(String(song._id));
-    res.status(200).send(updated);
+    res.status(200).send(saved);
   } catch (error) {
     console.log(error);
     res.status(400).send({ error: (error as Error).message || "Could not save the version" });
@@ -146,9 +153,11 @@ adminRouter.delete("/song/:id/versions/:versionId", async (req, res) => {
       { $pull: { versions: { _id: existing._id } }, $set: { updatedAt: new Date() } },
       { new: true }
     );
+    // Where it was basic, another version for that bagpipe takes over, or the bagpipe goes
+    const saved = (await saveSongBagpipes(song._id)) || updated;
     await afterSongChange(String(song._id));
     await releaseMelodies(String(song._id), String(existing._id));
-    res.status(200).send(updated);
+    res.status(200).send(saved);
   } catch (error) {
     console.log(error);
     res.status(500).send({ error: (error as Error).message || "Could not delete the version" });
@@ -174,6 +183,11 @@ adminRouter.post("/song/:id/versions/:versionId/make-default", async (req, res) 
     const songId = String(song._id);
     const versionId = String(version._id);
     const now = new Date();
+    // The bagpipes go with the notes: the version's become the main ones, and back
+    const bagpipes = resolveBagpipes(raw);
+    const swapped = (choice: string) => (choice === MAIN_VERSION ? versionId : choice === versionId ? MAIN_VERSION : choice);
+    const basicVersions: Record<string, string> = {};
+    for (const [bagpipe, choice] of Object.entries(bagpipes.basicVersions)) basicVersions[bagpipe] = swapped(choice);
 
     const $set: Record<string, unknown> = { updatedAt: now };
     const $unset: Record<string, 1> = {};
@@ -188,6 +202,7 @@ adminRouter.post("/song/:id/versions/:versionId/make-default", async (req, res) 
       author: raw.versionAuthor,
       level: raw.versionLevel,
       links: version.links || [],
+      bagpipesToPlay: bagpipes.mainBagpipes,
       createdAt: raw.createdAt || now,
       updatedAt: now,
     };
@@ -205,6 +220,8 @@ adminRouter.post("/song/:id/versions/:versionId/make-default", async (req, res) 
       if (oldDefault[key] === undefined || oldDefault[key] === null) delete oldDefault[key];
     }
     $set[`versions.${index}`] = oldDefault;
+    $set.mainBagpipes = bagpipes.versions[versionId];
+    $set.basicVersions = basicVersions;
 
     const updated = await SongModel.findByIdAndUpdate(
       song._id,
@@ -225,11 +242,106 @@ adminRouter.post("/song/:id/versions/:versionId/make-default", async (req, res) 
         { $set: { catalogVersionId: versionId } }
       );
     }
+    const saved = (await saveSongBagpipes(songId)) || updated;
     await afterSongChange(songId);
-    res.status(200).send(updated);
+    res.status(200).send(saved);
   } catch (error) {
     console.log(error);
     res.status(500).send({ error: (error as Error).message || "Could not change the default version" });
+  }
+});
+
+// The bagpipes of every version and the basic version on each bagpipe, from the
+// Bagpipes & versions dialog, saved together. Body: { mainBagpipes?, versions?: { <id>: [bagpipes] },
+// basicVersions?: { <bagpipe>: "main" | <version id> } }
+adminRouter.put("/song/:id/bagpipes", async (req, res) => {
+  try {
+    await adminJwtAuth(req);
+  } catch (error) {
+    return res.status(403).send({ error: (error as Error).message || "Admins only" });
+  }
+  try {
+    const song: any = await findSong(req.params.id);
+    if (!song) {
+      return res.status(404).send({ error: `Song not found: id =  ${req.params.id}` });
+    }
+    const wanted = validateBagpipesInput(song.toObject(), req.body);
+    if (typeof wanted === "string") {
+      return res.status(400).send({ error: wanted });
+    }
+    await SongModel.updateOne({ _id: song._id }, { $set: { updatedAt: new Date() } });
+    const saved = await saveSongBagpipes(song._id, wanted);
+    await afterSongChange(String(song._id));
+    res.status(200).send(saved);
+  } catch (error) {
+    console.log(error);
+    res.status(400).send({ error: (error as Error).message || "Could not save the bagpipes" });
+  }
+});
+
+// A new version made from a copy of another version's notes, for other bagpipes.
+// Body: { from: "main" | <version id>, bagpipesToPlay: [bagpipes], label, basic?: boolean }.
+// A .mid version is copied by pointing at the same file; notes in the database are copied.
+adminRouter.post("/song/:id/versions/copy", async (req, res) => {
+  try {
+    await adminJwtAuth(req);
+  } catch (error) {
+    return res.status(403).send({ error: (error as Error).message || "Admins only" });
+  }
+  const { from, basic } = req.body || {};
+  const bagpipes = validateBagpipeList(req.body?.bagpipesToPlay);
+  if (!bagpipes || !bagpipes.length) {
+    return res.status(400).send({ error: "Choose the bagpipes of the new version" });
+  }
+  const info = validateVersionInfo(req.body, true);
+  if (typeof info === "string") {
+    return res.status(400).send({ error: info });
+  }
+  try {
+    const song: any = await findSong(req.params.id);
+    if (!song) {
+      return res.status(404).send({ error: `Song not found: id =  ${req.params.id}` });
+    }
+    const raw = song.toObject();
+    const source =
+      from === MAIN_VERSION || from === undefined || from === ""
+        ? raw
+        : (raw.versions || []).find((item: any) => String(item._id) === from);
+    if (!source) {
+      return res.status(404).send({ error: "Version to copy not found" });
+    }
+    const versionId = new mongoose.Types.ObjectId();
+    const now = new Date();
+    const fromMelody = source.source === "melody" && source.melody;
+    const version: Record<string, unknown> = {
+      _id: versionId,
+      label: info.label,
+      ...(info.author && { author: info.author }),
+      ...(info.level && { level: info.level }),
+      pathName: fromMelody ? `melody/${song._id}/${versionId}` : source.pathName,
+      source: fromMelody ? "melody" : "file",
+      ...(fromMelody && { melody: source.melody }),
+      timeSignature: source.timeSignature,
+      originalTempo: Number(source.originalTempo) || 240,
+      ...(source.transcribedBy && { transcribedBy: source.transcribedBy }),
+      links: [],
+      bagpipesToPlay: bagpipes,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await SongModel.findByIdAndUpdate(
+      song._id,
+      { $push: { versions: version }, $set: { updatedAt: now } },
+      { runValidators: true }
+    );
+    const basicVersions: Record<string, string> = {};
+    if (basic === true) for (const bagpipe of bagpipes) basicVersions[bagpipe] = String(versionId);
+    const saved = await saveSongBagpipes(song._id, { basicVersions });
+    await afterSongChange(String(song._id));
+    res.status(201).send({ song: saved, versionId: String(versionId) });
+  } catch (error) {
+    console.log(error);
+    res.status(400).send({ error: (error as Error).message || "Could not copy the version" });
   }
 });
 
@@ -288,6 +400,8 @@ adminRouter.put("/song/:id", async (req, res) => {
       "originalTempo",
       "transcribedBy",
       "bagpipesToPlay",
+      "mainBagpipes",
+      "basicVersions",
       "links",
       "lyrycs",
       "stats",
@@ -313,6 +427,28 @@ adminRouter.put("/song/:id", async (req, res) => {
     }
     const changes = { ...req.body };
     delete changes.versions;
+    // Bagpipes are kept by saveSongBagpipes. The editor sends back the song's bagpipesToPlay (every
+    // bagpipe with a version); only a changed list, or mainBagpipes, sets the main notes' bagpipes.
+    const current: any = mongoose.Types.ObjectId.isValid(req.params.id)
+      ? await SongModel.findById(req.params.id).lean()
+      : null;
+    let mainBagpipes: string[] | undefined;
+    const sentMain = changes.mainBagpipes ?? changes.bagpipesToPlay;
+    const sameList = (a: unknown, b: unknown) =>
+      Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item) => b.includes(item));
+    if (
+      sentMain !== undefined &&
+      (changes.mainBagpipes !== undefined || !sameList(changes.bagpipesToPlay, current?.bagpipesToPlay))
+    ) {
+      const list = validateBagpipeList(sentMain);
+      if (list === false || list === undefined) {
+        return res.status(400).send({ error: "Unknown bagpipe" });
+      }
+      mainBagpipes = list;
+    }
+    delete changes.bagpipesToPlay;
+    delete changes.mainBagpipes;
+    delete changes.basicVersions;
     const $unset: Record<string, 1> = {};
     if (["versionLabel", "versionAuthor", "versionLevel"].some((field) => field in changes)) {
       const info = validateVersionInfo(
@@ -354,9 +490,10 @@ adminRouter.put("/song/:id", async (req, res) => {
     if (!song) {
       return res.status(404).send({ error: `Song not found: id =  ${req.params.id}` });
     }
+    const saved = (await saveSongBagpipes(song._id, mainBagpipes ? { mainBagpipes } : undefined)) || song;
     await cacheInvalidate(`songs:${req.params.id}`);
     await invalidateSongLists();
-    res.status(200).send(song);
+    res.status(200).send(saved);
   } catch (error) {
     console.log(error);
     res.status(400).send(error);

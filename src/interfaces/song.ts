@@ -52,9 +52,15 @@ export interface ISongVersion {
   originalTempo: number;
   transcribedBy?: string;
   links?: SongLink[];
+  // The bagpipes this version is for. Absent on versions saved before this: the main version's bagpipes.
+  bagpipesToPlay?: string[];
   createdAt?: Date;
   updatedAt?: Date;
 }
+
+// basicVersions: bagpipe -> the version that opens by default on it, "main" = the song's own notes
+export const MAIN_VERSION = "main";
+export type BasicVersions = Record<string, string>;
 
 // The fields a version has of its own; "make default" swaps them with the song's
 export const VERSION_MUSIC_FIELDS = [
@@ -70,7 +76,12 @@ export const VERSION_MUSIC_FIELDS = [
 export interface ISong {
   name: string;
   type: string;
+  // Every bagpipe that has a version of this song, kept by the server (see utils/songBagpipes)
   bagpipesToPlay: BagpipeTypes[];
+  // The bagpipes of the song's own notes (the main version). Absent on songs saved before: bagpipesToPlay.
+  mainBagpipes?: BagpipeTypes[];
+  // At most one basic version per bagpipe
+  basicVersions?: BasicVersions;
   timeSignature: TimeSignatures;
   pathName: string;
   labels: string[];
@@ -115,7 +126,11 @@ export enum BagpipeTypes {
   BelarusianOpenDuda = "bod",
   Dudelsack = "ddl",
   Highlander = "ghb",
+  Polish = "pl",
+  TinWhistle = "tw",
 }
+
+export const ALL_BAGPIPES: string[] = Object.values(BagpipeTypes);
 
 export interface IStats {
   views: number;
