@@ -1,4 +1,4 @@
-import { ISongVersion, VERSION_LEVELS, VersionLevel } from "../interfaces/song";
+import { ALL_BAGPIPES, ISongVersion, VERSION_LEVELS, VersionLevel } from "../interfaces/song";
 import { validateSongMelody } from "./melodyValidation";
 
 const MAX_LABEL_LENGTH = 100;
@@ -44,7 +44,12 @@ export const validateVersion = (body: any): Omit<ISongVersion, "_id" | "createdA
   const info = validateVersionInfo(body, true);
   if (typeof info === "string") return info;
 
-  const { timeSignature, originalTempo, pathName, melody, transcribedBy, links, sourceMelodyId } = body || {};
+  const { timeSignature, originalTempo, pathName, melody, transcribedBy, links, sourceMelodyId, bagpipesToPlay } =
+    body || {};
+  const bagpipes = validateBagpipeList(bagpipesToPlay);
+  if (bagpipes === false) {
+    return "Unknown bagpipe";
+  }
   if (typeof timeSignature !== "string" || !/^\d{1,2}\/\d{1,2}$/.test(timeSignature)) {
     return "Invalid time signature";
   }
@@ -91,5 +96,14 @@ export const validateVersion = (body: any): Omit<ISongVersion, "_id" | "createdA
       url: link.url.trim(),
     })),
     ...(typeof sourceMelodyId === "string" && sourceMelodyId && { sourceMelodyId }),
+    ...(bagpipes && { bagpipesToPlay: bagpipes }),
   };
+};
+
+// The bagpipes a version is for: undefined when not sent, false when invalid
+export const validateBagpipeList = (list: unknown): string[] | undefined | false => {
+  if (list === undefined || list === null) return undefined;
+  if (!Array.isArray(list) || list.length > ALL_BAGPIPES.length) return false;
+  if (!list.every((bagpipe) => typeof bagpipe === "string" && ALL_BAGPIPES.includes(bagpipe))) return false;
+  return list.filter((bagpipe, index) => list.indexOf(bagpipe) === index);
 };

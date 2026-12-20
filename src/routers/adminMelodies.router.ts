@@ -7,7 +7,8 @@ import { ISongMelody, SongTypes } from "../interfaces/song";
 import { REVIEW_STATUSES, ReviewStatus } from "../interfaces/userMelody";
 import { validateMelody, validateRoll } from "../utils/melodyValidation";
 import { cacheInvalidate } from "../utils/cache";
-import { validateVersionInfo } from "../utils/versionValidation";
+import { validateBagpipeList, validateVersionInfo } from "../utils/versionValidation";
+import { saveSongBagpipes } from "../utils/songBagpipes";
 import { MAX_LYRICS_LENGTH, validateLinks, validateMelodyInfo } from "../utils/melodyInfoValidation";
 import { IMelodyInfo, IMelodyLink } from "../interfaces/userMelody";
 import { logger } from "../utils/logger";
@@ -158,6 +159,7 @@ const pullVersion = async (songId: string, versionId: string) => {
     { _id: new mongoose.Types.ObjectId(songId) },
     { $pull: { versions: { _id: new mongoose.Types.ObjectId(versionId) } }, $set: { updatedAt: new Date() } }
   );
+  await saveSongBagpipes(songId);
   await invalidateSongCaches(songId);
 };
 
@@ -190,6 +192,11 @@ const approveAsVersion = async (req: Request, res: Response) => {
   const comment = readComment(req.body);
   if (comment === false) {
     return res.status(400).send({ error: `Comment is too long (max ${MAX_COMMENT_LENGTH} characters)` });
+  }
+  // The bagpipes the version is for. Absent (an older admin page): the song's main bagpipes.
+  const bagpipes = validateBagpipeList(req.body?.bagpipesToPlay);
+  if (bagpipes === false) {
+    return res.status(400).send({ error: "Unknown bagpipe" });
   }
 
   try {
@@ -233,6 +240,9 @@ const approveAsVersion = async (req: Request, res: Response) => {
       originalTempo,
       ...(typeof transcribedBy === "string" && transcribedBy.trim() && { transcribedBy: transcribedBy.trim() }),
       links: links ?? (previous?.links || []),
+      ...((bagpipes?.length ? bagpipes : previous?.bagpipesToPlay) && {
+        bagpipesToPlay: bagpipes?.length ? bagpipes : previous?.bagpipesToPlay,
+      }),
       createdAt: previous?.createdAt || now,
       updatedAt: now,
     };
@@ -264,6 +274,7 @@ const approveAsVersion = async (req: Request, res: Response) => {
         { new: true, runValidators: true }
       );
     }
+    updated = (await saveSongBagpipes(songId)) || updated;
     await invalidateSongCaches(songId);
 
     await userMelodiesApi.adminUpdateMelodyInfo(
@@ -440,7 +451,16 @@ adminMelodiesRouter.post("/:id/approve", async (req, res) => {
       // Keep the catalog id, so links to the song keep working
       song = await SongModel.findByIdAndUpdate(
         existing._id,
-        { $set: { ...fields, source: "melody", sourceMelodyId: melodyId, melody: copy, updatedAt: new Date() } },
+        {
+          $set: {
+            ...fields,
+            mainBagpipes: fields.bagpipesToPlay,
+            source: "melody",
+            sourceMelodyId: melodyId,
+            melody: copy,
+            updatedAt: new Date(),
+          },
+        },
         { new: true, runValidators: true }
       );
     } else {
@@ -456,6 +476,7 @@ adminMelodiesRouter.post("/:id/approve", async (req, res) => {
         stats: { views: 0 },
       });
     }
+    song = (await saveSongBagpipes(song._id)) || song;
     await invalidateSongCaches(song._id.toString());
 
     await userMelodiesApi.adminUpdateMelodyInfo(getAuthUserId(req), melodyId, reviewedInfo(melody, fields, req.body, false), false);
