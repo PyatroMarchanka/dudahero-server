@@ -128,6 +128,8 @@ export enum BagpipeTypes {
   Highlander = "ghb",
   Polish = "pl",
   TinWhistle = "tw",
+  // Koza podhalańska, the triple-chanter bagpipe
+  TripleChanter = "tc",
 }
 
 export const ALL_BAGPIPES: string[] = Object.values(BagpipeTypes);
