@@ -23,7 +23,6 @@ import { adminMelodiesRouter } from "./src/routers/adminMelodies.router";
 import { questionsRouter } from "./src/routers/questions.router";
 import { registerTelegramWebhook } from "./src/utils/telegram";
 import { appUpdatesApi } from "./src/mongo/api/appUpdates";
-import { songInfoApi } from "./src/mongo/api/songInfo";
 import { logRoutes } from "./src/utils/logRoutes";
 import { initRedisClient } from "./src/mongo/redis";
 import mongoose from "mongoose";
@@ -35,10 +34,6 @@ initRedisClient().catch((error) => {
 
 appUpdatesApi.seedUpdates().catch((error) => {
   logger.warn("Seeding app updates failed:", error);
-});
-
-songInfoApi.seedSongInfo().catch((error) => {
-  logger.warn("Seeding song info failed:", error);
 });
 
 registerTelegramWebhook();
