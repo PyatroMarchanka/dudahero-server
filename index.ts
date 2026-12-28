@@ -24,6 +24,7 @@ import { questionsRouter } from "./src/routers/questions.router";
 import { registerTelegramWebhook } from "./src/utils/telegram";
 import { appUpdatesApi } from "./src/mongo/api/appUpdates";
 import { songInfoApi } from "./src/mongo/api/songInfo";
+import { sessionTunesApi } from "./src/mongo/api/sessionTunes";
 import { logRoutes } from "./src/utils/logRoutes";
 import { initRedisClient } from "./src/mongo/redis";
 import mongoose from "mongoose";
@@ -39,6 +40,10 @@ appUpdatesApi.seedUpdates().catch((error) => {
 
 songInfoApi.seedSongInfo().catch((error) => {
   logger.warn("Seeding song info failed:", error);
+});
+
+sessionTunesApi.seedSessionTunes().catch((error) => {
+  logger.warn("Seeding session tunes failed:", error);
 });
 
 registerTelegramWebhook();
