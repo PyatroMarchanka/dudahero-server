@@ -130,6 +130,8 @@ export enum BagpipeTypes {
   TinWhistle = "tw",
   // Koza podhalańska, the triple-chanter bagpipe
   TripleChanter = "tc",
+  // Dudy żywieckie
+  Zywiec = "zyw",
 }
 
 export const ALL_BAGPIPES: string[] = Object.values(BagpipeTypes);
