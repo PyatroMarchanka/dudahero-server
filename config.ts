@@ -17,6 +17,8 @@ export const ENV = {
   FRONTEND_URL: process.env.FRONTEND_URL!,
   IS_DEV: process.env.IS_DEV,
   REDIS_URL: process.env.REDIS_URL || "redis://localhost:6379",
+  // Set in production (the deploy writes it to .env); Redis then requires it
+  REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
   // Telegram alerts to the owner (e.g. a melody sent for review). Both optional.
   TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
   TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,

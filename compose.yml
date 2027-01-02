@@ -3,12 +3,28 @@ services:
     image: redis:7-alpine
     container_name: dudahero_redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    # No published port: Redis is reachable only from the other containers on this compose network.
+    # (A published Docker port bypasses ufw, which is how the old server was broken into.)
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+    # With REDIS_PASSWORD set, clients must AUTH. The commands used to take over a server
+    # through Redis (CONFIG, SLAVEOF/REPLICAOF, MODULE, DEBUG) are disabled either way.
+    # Going through docker-entrypoint.sh keeps Redis running as the unprivileged redis user.
+    command:
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server
+        --rename-command CONFIG ""
+        --rename-command SLAVEOF ""
+        --rename-command REPLICAOF ""
+        --rename-command MODULE ""
+        --rename-command DEBUG ""
+        $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD" --protected-mode yes}
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+--no-auth-warning -a \"$$REDIS_PASSWORD\"} ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
