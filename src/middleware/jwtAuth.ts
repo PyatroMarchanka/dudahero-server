@@ -24,9 +24,11 @@ export const jwtAuth = (req: Request) => {
     throw new Error("Invalid token");
   }
 
-  // The userId cookie isn't signed: when the token names its user, the cookie must match it
+  // The userId cookie isn't signed, so it must match the user the token was issued for.
+  // Old tokens without an id are refused (their owners log in again): otherwise the cookie alone
+  // would choose the user.
   const idFromToken = tokenUserId(decoded);
-  if (idFromToken && idFromToken !== req.cookies.userId) {
+  if (!idFromToken || idFromToken !== req.cookies.userId) {
     throw new Error("Invalid token");
   }
 };
@@ -47,4 +49,4 @@ export const adminJwtAuth = async (req: Request) => {
 };
 
 // _id of the logged-in user. Call after jwtAuth / adminJwtAuth succeeded.
-export const getAuthUserId = (req: Request): string => tokenUserId(req.user) || req.cookies.userId;
+export const getAuthUserId = (req: Request): string => tokenUserId(req.user)!;

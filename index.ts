@@ -77,7 +77,9 @@ app.use(
   session({
     secret: ENV.SESSION_SECRET || "keyboard cat",
     resave: false,
-    saveUninitialized: true,
+    // Sessions are only needed during the Google redirect login: don't store one per visitor
+    saveUninitialized: false,
+    cookie: { maxAge: 1000 * 60 * 15, httpOnly: true, sameSite: "lax" },
   })
 );
 
@@ -164,6 +166,11 @@ app.post("/v1/settings-update", jsonParser, async (req, res) => {
 
 // Log routes before starting the server
 logRoutes(app);
+
+// A stray rejected promise must not take the whole API down
+process.on("unhandledRejection", (reason) => {
+  logger.error(`Unhandled rejection: ${(reason as Error)?.stack || reason}`);
+});
 
 app.listen(port, host, () => {
   logger.info(`Server listening on http://${host}:${port}`);

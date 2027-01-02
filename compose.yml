@@ -20,6 +20,8 @@ services:
         --rename-command REPLICAOF ""
         --rename-command MODULE ""
         --rename-command DEBUG ""
+        --maxmemory 256mb
+        --maxmemory-policy allkeys-lru
         $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD" --protected-mode yes}
     volumes:
       - redis_data:/data

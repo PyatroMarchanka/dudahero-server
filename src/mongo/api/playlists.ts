@@ -18,14 +18,16 @@ const createPlaylist = async (playlistData: IPlaylist) => {
   return newPlaylist.save();
 };
 
-const deletePlaylist = async (playlistId: string) => {
+// Writes match on the owner too, so a user can only change their own documents
+const deletePlaylist = async (playlistId: string, userId: string) => {
   await setupMongooseConnection();
-  return PlaylistModel.findByIdAndDelete(playlistId);
+  return PlaylistModel.findOneAndDelete({ _id: playlistId, userId });
 };
 
-const updatePlaylist = async (playlistId: string, updateData: IPlaylist) => {
+const updatePlaylist = async (playlistId: string, userId: string, updateData: IPlaylist) => {
   await setupMongooseConnection();
-  return PlaylistModel.findByIdAndUpdate(playlistId, updateData, { new: true });
+  const { _id, ...data } = updateData as any;
+  return PlaylistModel.findOneAndUpdate({ _id: playlistId, userId }, { $set: { ...data, userId } }, { new: true });
 };
 
 // Playlist Songs API
@@ -42,17 +44,19 @@ const createPlaylistSong = async (playlistSongData: IPlaylistSong) => {
   return newPlaylistSong.save();
 };
 
-const deletePlaylistSong = async (playlistSongId: string) => {
+const deletePlaylistSong = async (playlistSongId: string, userId: string) => {
   await setupMongooseConnection();
-  return PlaylistSongsModel.findByIdAndDelete(playlistSongId);
+  return PlaylistSongsModel.findOneAndDelete({ _id: playlistSongId, userId });
 };
 
 const updatePlaylistSong = async (
   playlistSongId: string,
+  userId: string,
   updateData: IPlaylistSong
 ) => {
   await setupMongooseConnection();
-  return PlaylistSongsModel.findByIdAndUpdate(playlistSongId, updateData, {
+  const { _id, ...data } = updateData as any;
+  return PlaylistSongsModel.findOneAndUpdate({ _id: playlistSongId, userId }, { $set: { ...data, userId } }, {
     new: true,
   });
 };

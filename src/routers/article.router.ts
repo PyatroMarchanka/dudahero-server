@@ -2,8 +2,7 @@ import { Article } from "../mongo/schemas/article";
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { Article as ArticleType, ArticlePreview } from "../interfaces/articles";
-import { jwtAuth } from "../middleware/jwtAuth";
-import { userApi } from "../mongo/api/user";
+import { adminJwtAuth, getAuthUserId } from "../middleware/jwtAuth";
 import { articlesApi } from "../mongo/api/articles";
 import { cacheInvalidate } from "../utils/cache";
 
@@ -12,17 +11,19 @@ const router = Router();
 // Create a new blog post
 router.post("/", async (req, res) => {
   try {
-    jwtAuth(req);
-    const userId = req.cookies.userId;
-    const user = await userApi.getUserById(userId);
-    if (!user) {
-      return res.status(401).json({ error: "Unauthorized" });
+    // Only admins write articles
+    try {
+      await adminJwtAuth(req);
+    } catch {
+      return res.status(403).json({ error: "Forbidden" });
     }
-    const article = new Article(req.body);
+    const { _id, ...fields } = req.body || {};
+    const article = new Article({ ...fields, author: fields.author || getAuthUserId(req) });
     const savedArticle = await article.save();
 
-    // Invalidate article preview caches
+    // Invalidate article caches
     await cacheInvalidate("articles:previews:*");
+    await cacheInvalidate("articles:full:*");
 
     res.status(201).json(savedArticle);
   } catch (error) {
@@ -72,17 +73,33 @@ router.get("/:slug", async (req, res) => {
 
 //Get posts by author
 router.get("/author/:author", async (req, res) => {
-  const posts = await Article.find({ author: new ObjectId(req.params.author) });
-  res.json(posts);
+  // An invalid id used to throw outside any try/catch and crash the process
+  if (!ObjectId.isValid(req.params.author)) {
+    return res.status(400).json({ error: "Invalid author id" });
+  }
+  try {
+    const posts = await Article.find({ author: new ObjectId(req.params.author) });
+    res.json(posts);
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
+  }
 });
 
 // Update a blog post
 router.put("/:id", async (req, res) => {
   try {
+    try {
+      await adminJwtAuth(req);
+    } catch {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    // Plain fields only: no _id and no update operators from the body
+    const { _id, ...body } = req.body || {};
+    const fields = Object.fromEntries(Object.entries(body).filter(([key]) => !key.startsWith("$")));
     const updatedPost = await Article.findByIdAndUpdate(
       req.params.id,
-      { ...req.body, updatedAt: new Date().toISOString() },
-      { new: true },
+      { $set: { ...fields, updatedAt: new Date().toISOString() } },
+      { new: true, runValidators: true },
     );
     if (!updatedPost) {
       return res.status(404).json({ error: "Blog post not found" });
@@ -90,6 +107,7 @@ router.put("/:id", async (req, res) => {
 
     // Invalidate article preview and slug caches
     await cacheInvalidate("articles:previews:*");
+    await cacheInvalidate("articles:full:*");
     await cacheInvalidate("articles:slug:*");
 
     res.json(updatedPost);
@@ -101,6 +119,11 @@ router.put("/:id", async (req, res) => {
 // Delete a blog post
 router.delete("/:id", async (req, res) => {
   try {
+    try {
+      await adminJwtAuth(req);
+    } catch {
+      return res.status(403).json({ error: "Forbidden" });
+    }
     const deletedPost = await Article.findByIdAndDelete(req.params.id);
     if (!deletedPost) {
       return res.status(404).json({ error: "Blog post not found" });
@@ -108,6 +131,7 @@ router.delete("/:id", async (req, res) => {
 
     // Invalidate article preview and slug caches
     await cacheInvalidate("articles:previews:*");
+    await cacheInvalidate("articles:full:*");
     await cacheInvalidate("articles:slug:*");
 
     res.json({ message: "Blog post deleted successfully" });
