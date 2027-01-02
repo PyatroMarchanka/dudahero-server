@@ -52,5 +52,12 @@ jobs:
             echo "SMTP_USER=${{ secrets.SMTP_USER }}" >> .env
             echo "SMTP_PASS=${{ secrets.SMTP_PASS }}" >> .env
             echo "MAIL_FROM=${{ secrets.MAIL_FROM }}" >> .env
+            # Redis password: the REDIS_PASSWORD secret if set, otherwise a fresh random one for each deploy
+            # (Redis is only a cache and restarts with every deploy, so nothing needs to remember it).
+            REDIS_PASSWORD="${{ secrets.REDIS_PASSWORD }}"
+            if [ -z "$REDIS_PASSWORD" ]; then
+              REDIS_PASSWORD=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+            fi
+            echo "REDIS_PASSWORD=$REDIS_PASSWORD" >> .env
             docker-compose build --no-cache
             docker-compose up -d

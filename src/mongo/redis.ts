@@ -15,6 +15,7 @@ export const initRedisClient = async () => {
 
   const client: RedisClientType = createClient({
     url: ENV.REDIS_URL,
+    password: ENV.REDIS_PASSWORD,
     // Fail commands at once while disconnected instead of holding them until Redis is back
     disableOfflineQueue: true,
     socket: {
