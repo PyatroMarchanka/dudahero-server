@@ -40,10 +40,11 @@ songRouter.get("/:id", async (req, res) => {
 // Find songs by substring in song name
 songRouter.get("/search/:substring", async (req, res) => {
   try {
-    const substring = req.params.substring;
+    // Searched as literal text: a raw pattern could be a catastrophic regex
+    const substring = req.params.substring.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const songs = await SongModel.find({
       name: { $regex: substring, $options: "i" },
-    });
+    }).maxTimeMS(2000);
     res.status(200).send(songs);
   } catch (error) {
     res.status(500).send(error);
@@ -75,7 +76,7 @@ songRouter.put("/plays/:id", async (req, res) => {
     }
 
     // Invalidate top plays cache only
-    await cacheInvalidate("songs:top:plays");
+    await cacheInvalidate("songs:top:plays:*");
     await cacheInvalidate(`songs:${req.params.id}`);
 
     res.status(200).send(song);
@@ -89,7 +90,7 @@ songRouter.put("/plays/:id", async (req, res) => {
 songRouter.get("/top/plays", async (req, res) => {
   try {
     const query = req.query;
-    const limit = query.limit ? parseInt(query.limit as string) : 10;
+    const limit = Math.min(Math.max(parseInt(query.limit as string) || 10, 1), 50);
     const topSongs = await songApi.getTopByPlays(limit);
     
     res.status(200).send(topSongs);
@@ -103,7 +104,7 @@ songRouter.get("/top/plays", async (req, res) => {
 songRouter.get("/top/recent", async (req, res) => {
   try {
     const query = req.query;
-    const limit = query.limit ? parseInt(query.limit as string) : 10;
+    const limit = Math.min(Math.max(parseInt(query.limit as string) || 10, 1), 50);
     
     const recentSongs = await songApi.getTopRecent(limit);
     

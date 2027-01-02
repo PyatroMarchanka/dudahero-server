@@ -55,7 +55,7 @@ playlistRouter.delete("/:id", async (req, res) => {
   try {
     jwtAuth(req);
     const playlistId = req.params.id;
-    await playlistApi.deletePlaylist(playlistId);
+    await playlistApi.deletePlaylist(playlistId, req.cookies.userId);
     res.status(204).send();
   } catch (error) {
     console.log(error);
@@ -68,7 +68,7 @@ playlistRouter.put("/:id", async (req, res) => {
     jwtAuth(req);
     const playlistId = req.params.id;
     const updateData = req.body;
-    const updatedPlaylist = await playlistApi.updatePlaylist(playlistId, {
+    const updatedPlaylist = await playlistApi.updatePlaylist(playlistId, req.cookies.userId, {
       ...updateData,
       userId: req.cookies.userId,
     });
@@ -100,7 +100,7 @@ playlistRouter.delete("/songs/:id", async (req, res) => {
   try {
     jwtAuth(req);
     const playlistSongId = req.params.id;
-    await playlistSongApi.deletePlaylistSong(playlistSongId);
+    await playlistSongApi.deletePlaylistSong(playlistSongId, req.cookies.userId);
     res.status(204).send();
   } catch (error) {
     console.log(error);
@@ -116,6 +116,7 @@ playlistRouter.post("/songs/:id", async (req, res) => {
     const updateData = req.body;
     const updatedPlaylistSong = await playlistSongApi.updatePlaylistSong(
       playlistSongId,
+      req.cookies.userId,
       {
         ...updateData,
         userId: req.cookies.userId,

@@ -5,6 +5,11 @@ import setupMongooseConnection from "../connect";
 import { Article } from "../schemas/article";
 import { cacheGet, cacheInvalidate } from "../../utils/cache";
 
+// Cache keys are built from query values: keep them to the known languages and ids
+const safeLanguage = (language?: string): string =>
+  Object.values(Languages).includes(language as Languages) ? (language as string) : Languages.Belarusian;
+const safeId = (id?: string): string | undefined => (id && /^[a-f0-9]{24}$/i.test(id) ? id : undefined);
+
 const getAllArticlesPreviews = async (): Promise<ArticlePreview[]> => {
   await setupMongooseConnection();
 
@@ -31,6 +36,8 @@ const getArticlePreviewsByFilter = async (
   categoryId?: string,
 ): Promise<ArticlePreview[]> => {
   await setupMongooseConnection();
+  language = safeLanguage(language);
+  categoryId = safeId(categoryId);
 
   const cacheKey = categoryId
     ? `articles:previews:${language}:${categoryId}`
@@ -73,6 +80,8 @@ const getFullArticlesByFilter = async (
   categoryId?: string,
 ): Promise<ArticleType[]> => {
   await setupMongooseConnection();
+  language = safeLanguage(language);
+  categoryId = safeId(categoryId);
 
   const filter = categoryId ? { category: categoryId } : {};
   return cacheGet(`articles:full:${language}:${categoryId || "all"}`, async () => {
@@ -95,6 +104,7 @@ const addArticle = async (article: any) => {
 
   // Invalidate all article preview caches
   await cacheInvalidate("articles:previews:*");
+  await cacheInvalidate("articles:full:*");
 
   return result;
 };
@@ -106,6 +116,7 @@ const updateArticle = async (id: string, article: any) => {
 
   // Invalidate all article caches
   await cacheInvalidate("articles:previews:*");
+  await cacheInvalidate("articles:full:*");
   await cacheInvalidate("articles:slug:*");
 
   return result;
@@ -118,6 +129,7 @@ const deleteArticle = async (id: string) => {
 
   // Invalidate all article caches
   await cacheInvalidate("articles:previews:*");
+  await cacheInvalidate("articles:full:*");
   await cacheInvalidate("articles:slug:*");
 
   return result;

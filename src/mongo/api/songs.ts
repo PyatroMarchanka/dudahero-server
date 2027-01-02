@@ -32,7 +32,7 @@ const getSongShortNames = async () => {
 const getTopByPlays = async (limit: number = 10) => {
   await setupMongooseConnection();
 
-  return cacheGet(`songs:top:plays`, async () => {
+  return cacheGet(`songs:top:plays:${limit}`, async () => {
     return await SongModel.find({})
       .select(SONG_LIST_PROJECTION)
       .sort({ "stats.views": -1 })
@@ -43,7 +43,7 @@ const getTopByPlays = async (limit: number = 10) => {
 const getTopRecent = async (limit: number = 10) => {
   await setupMongooseConnection();
 
-  return cacheGet(`songs:top:recent`, async () => {
+  return cacheGet(`songs:top:recent:${limit}`, async () => {
     return await SongModel.find({})
       .select(SONG_LIST_PROJECTION)
       .sort({ createdAt: -1 })

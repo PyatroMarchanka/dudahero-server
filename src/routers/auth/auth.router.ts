@@ -39,7 +39,8 @@ authRouter.post("/google-auth", async (req, res) => {
     // The user's _id goes into the signed token: the admin check reads it from there
     const token = jwt.sign(
       { user: { _id: (user as any)._id.toString(), email: user.email } },
-      ENV.JWT_SECRET || ""
+      ENV.JWT_SECRET || "",
+      { expiresIn: "30d" }
     );
 
     // 20 days
@@ -62,11 +63,10 @@ authRouter.post("/google-auth", async (req, res) => {
 
 // Middleware to log all requests to authRouter
 authRouter.use((req: Request, res: Response, next: NextFunction) => {
+  // No body: it holds the Google credential
   logger.info("Incoming request", {
     method: req.method,
     path: req.path,
-    query: req.query,
-    body: req.body,
   });
   next();
 });
@@ -91,7 +91,7 @@ authRouter.get(
 
     try {
       // Create JWT token and log it
-      const token = jwt.sign({ user: req.user }, ENV.JWT_SECRET || "");
+      const token = jwt.sign({ user: req.user }, ENV.JWT_SECRET || "", { expiresIn: "30d" });
 
       // Extract and log user ID
       const userId = (req.user as any)._id.toString();
